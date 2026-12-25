@@ -1,0 +1,28 @@
+# Node / Frontend
+node_modules/
+.next/
+out/
+coverage/
+frontend/.env*.local
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+backend/uploads_tmp/
+
+# Environment & Secrets
+.env
+.env.local
+.env.production
+
+# Docker volumes & runtime caches
+.docker_data/
+infra/livekit/.cache/
+playwright-report/
+test-results/
+backups/

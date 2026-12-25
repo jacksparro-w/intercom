@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+:root {
+  /* Raw Sagittariuz Connect Enterprise Navy & Cobalt Palette */
+  --sgz-primary: #2563eb;
+  --sgz-primary-hover: #1d4ed8;
+  --sgz-dark-bg: #0b1220;
+  --sgz-sidebar-bg: #111827;
+  --sgz-light-bg: #f8fafc;
+  --sgz-text-light: #1e293b;
+  --sgz-text-dark: #f1f5f9;
+  --sgz-muted-light: #64748b;
+  --sgz-muted-dark: #94a3b8;
+  --sgz-success: #16a34a;
+  --sgz-warning: #f59e0b;
+  --sgz-danger: #dc2626;
+  --font-inter: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Default fallback tokens (Light) */
+  --bg-canvas: var(--sgz-light-bg);
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-subtle: #e2e8f0;
+  --bg-sidebar: var(--sgz-sidebar-bg);
+  --text-primary: var(--sgz-text-light);
+  --text-muted: var(--sgz-muted-light);
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --scrollbar-track: #f1f5f9;
+  --scrollbar-thumb: #94a3b8;
+
+  /* Fallback for browsers without light-dark() */
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--sgz-dark-bg);
+    --bg-surface: #111827;
+    --bg-elevated: #1a2336;
+    --bg-subtle: #243049;
+    --text-primary: var(--sgz-text-dark);
+    --text-muted: var(--sgz-muted-dark);
+    --border-subtle: #1e293b;
+    --border-strong: #334155;
+    --scrollbar-track: #0b1220;
+    --scrollbar-thumb: #475569;
+  }
+
+  /* Modern light-dark() responsive tokens synced to color-scheme */
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--sgz-light-bg), var(--sgz-dark-bg));
+    --bg-surface: light-dark(#ffffff, #111827);
+    --bg-elevated: light-dark(#f1f5f9, #1a2336);
+    --bg-subtle: light-dark(#e2e8f0, #243049);
+    --text-primary: light-dark(var(--sgz-text-light), var(--sgz-text-dark));
+    --text-muted: light-dark(var(--sgz-muted-light), var(--sgz-muted-dark));
+    --border-subtle: light-dark(#e2e8f0, #1e293b);
+    --border-strong: light-dark(#cbd5e1, #334155);
+    --scrollbar-track: light-dark(#f1f5f9, #0b1220);
+    --scrollbar-thumb: light-dark(#94a3b8, #475569);
+  }
+
+  /* Mandatory viewport-wide color-scheme with meta override reflection */
+  color-scheme: light dark;
+  accent-color: var(--sgz-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--bg-subtle);
+  --color-sidebar: var(--bg-sidebar);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-brand: var(--sgz-primary);
+  --color-brand-hover: var(--sgz-primary-hover);
+  --color-success: var(--sgz-success);
+  --color-warning: var(--sgz-warning);
+  --color-danger: var(--sgz-danger);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Native modal dialog scroll containment per Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(11 18 32 / 0.62);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Legacy scrollbar fallback only where scrollbar-color is unsupported */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
