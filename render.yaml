@@ -1,0 +1,151 @@
+# ==============================================================================
+# Sagittariuz Connect — Official Render Blueprint (render.yaml)
+# Deploy directly: https://dashboard.render.com/blueprint/new?repo=https://github.com/jacksparro-w/intercom
+# ==============================================================================
+
+databases:
+  - name: sagittariuz-db
+    databaseName: sagittariuz_connect
+    user: sagittariuz
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+
+services:
+  # 1. Managed Key Value (Redis-compatible) for Presence, Streams & Rate Limits
+  - type: keyvalue
+    name: sagittariuz-redis
+    plan: starter
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  # 2. Isolated Private S3-Compatible Object Storage (MinIO on Render Private Network)
+  - type: pserv
+    name: sagittariuz-minio
+    runtime: docker
+    plan: starter
+    dockerContext: ./infra/minio
+    dockerfilePath: ./infra/minio/Dockerfile
+    dockerCommand: server /data --address :9000 --console-address :9001
+    disk:
+      name: minio-storage
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: MINIO_ROOT_USER
+        value: sagittariuz_minio
+      - key: MINIO_ROOT_PASSWORD
+        generateValue: true
+
+  # 3. FastAPI REST + WebSocket Backend
+  - type: web
+    name: sagittariuz-api
+    runtime: docker
+    plan: starter
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ORGANIZATION_NAME
+        value: Sagittariuz
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: sagittariuz.com,sagittariuz.io
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sagittariuz-db
+          property: connectionString
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sagittariuz-redis
+          property: connectionString
+      - key: S3_HOSTPORT
+        fromService:
+          type: pserv
+          name: sagittariuz-minio
+          property: hostport
+      - key: S3_PUBLIC_ENDPOINT_URL
+        value: proxy
+      - key: S3_ACCESS_KEY
+        value: sagittariuz_minio
+      - key: S3_SECRET_KEY
+        fromService:
+          type: pserv
+          name: sagittariuz-minio
+          envVarKey: MINIO_ROOT_PASSWORD
+      - key: S3_BUCKET_NAME
+        value: sagittariuz-private
+      - key: S3_QUARANTINE_BUCKET
+        value: sagittariuz-quarantine
+      - key: REQUIRE_CLAMAV_DAEMON
+        value: "false"
+      # Optional LiveKit Cloud credentials for WebRTC Audio/Video Calls & Meetings on Render
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_WS_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+
+  # 4. Background Maintenance Worker (24h Story/Location/Poll Expiry & Meeting Reminders)
+  - type: worker
+    name: sagittariuz-worker
+    runtime: docker
+    plan: starter
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    dockerCommand: python -m app.workers.runner
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sagittariuz-db
+          property: connectionString
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "3"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sagittariuz-redis
+          property: connectionString
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: sagittariuz-api
+          envVarKey: SECRET_KEY
+
+  # 5. Next.js 16 App Router Frontend (Same-Origin Private Network API Proxy)
+  - type: web
+    name: sagittariuz-web
+    runtime: docker
+    plan: starter
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        value: ""
+      - key: BACKEND_HOSTPORT
+        fromService:
+          type: web
+          name: sagittariuz-api
+          property: hostport

@@ -99,6 +99,20 @@ Services started:
    pnpm dev
    ```
 
+### Option C — Cloud Deployment on Render (`render.yaml` Blueprint)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://dashboard.render.com/blueprint/new?repo=https://github.com/jacksparro-w/intercom)
+
+[`render.yaml`](render.yaml) provisions and wires the complete multi-service production stack automatically:
+1. **`sagittariuz-db`** — Managed PostgreSQL 16 (`postgres://` URLs are automatically normalized to `postgresql+asyncpg://`).
+2. **`sagittariuz-redis`** — Managed Render Key Value (internal private network `ipAllowList: []`) for presence, replay streams, WebSocket tickets, and rate limiting.
+3. **`sagittariuz-minio`** — Isolated Private Service (`pserv`) running S3-compatible MinIO storage on a persistent disk; files are served through short-lived HMAC-SHA256 signed `/api/files/stream` URLs so the bucket never needs public exposure.
+4. **`sagittariuz-api`** — FastAPI REST + WebSocket (`wss://`) web service with Alembic startup migrations, auto-generated `SECRET_KEY` / `CSRF_SECRET`, and `/api/health` monitoring.
+5. **`sagittariuz-worker`** — Background maintenance worker expiring 24-hour stories, live locations, polls, and sessions while dispatching meeting reminders.
+6. **`sagittariuz-web`** — Next.js 16 standalone web service proxying `/api/*` over Render's private network (`BACKEND_HOSTPORT`) for first-party `HttpOnly` cookie security and auto-discovering `wss://` real-time sockets via `/api/auth/ws-ticket`.
+
+> **WebRTC Audio/Video on Render**: Render services only route TCP/HTTP/WebSocket traffic (no raw UDP media port ranges). To enable live WebRTC audio/video calls and meetings on Render, create a free [LiveKit Cloud](https://cloud.livekit.io) project and paste `LIVEKIT_URL` (`https://<project>.livekit.cloud`), `LIVEKIT_WS_URL` (`wss://<project>.livekit.cloud`), `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` when prompted during Blueprint creation.
+
 ---
 
 ## 4. Seeded Development Accounts

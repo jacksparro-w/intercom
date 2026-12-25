@@ -1,5 +1,11 @@
+import base64
+import hashlib
+import hmac
+import json
 import logging
-from typing import Optional
+import time
+from typing import Any, Optional
+from urllib.parse import quote
 import uuid
 
 import boto3
@@ -12,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class PrivateObjectStorage:
-    """S3-compatible private bucket storage issuing short-lived presigned URLs."""
+    """S3-compatible private bucket storage issuing short-lived presigned or HMAC-proxied URLs."""
 
     def __init__(self) -> None:
         self._bucket_ensured = False
@@ -75,6 +81,62 @@ class PrivateObjectStorage:
         )
         return bucket, key
 
+    def mint_proxy_stream_token(
+        self,
+        *,
+        bucket: str,
+        key: str,
+        original_name: str,
+        inline: bool,
+        ttl_seconds: int,
+    ) -> str:
+        settings = get_settings()
+        payload_bytes = json.dumps(
+            {
+                "b": bucket,
+                "k": key,
+                "n": original_name,
+                "i": inline,
+                "exp": int(time.time()) + ttl_seconds,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        b64 = base64.urlsafe_b64encode(payload_bytes).decode("ascii").rstrip("=")
+        sig = hmac.new(
+            settings.secret_key.encode("utf-8"),
+            b64.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+        return f"{b64}.{sig}"
+
+    def verify_proxy_stream_token(self, token: str) -> Optional[dict[str, Any]]:
+        settings = get_settings()
+        parts = token.split(".", 1)
+        if len(parts) != 2:
+            return None
+        b64, sig = parts
+        expected = hmac.new(
+            settings.secret_key.encode("utf-8"),
+            b64.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        padding = "=" * (-len(b64) % 4)
+        try:
+            claims = json.loads(
+                base64.urlsafe_b64decode(b64 + padding).decode("utf-8")
+            )
+        except Exception:
+            return None
+        if int(claims.get("exp", 0)) < int(time.time()):
+            return None
+        return claims
+
+    def get_private_object_stream(self, *, bucket: str, key: str):
+        client = self._internal_client()
+        return client.get_object(Bucket=bucket, Key=key)
+
     def generate_signed_url(
         self,
         *,
@@ -86,6 +148,16 @@ class PrivateObjectStorage:
     ) -> str:
         settings = get_settings()
         ttl = ttl_seconds or settings.s3_presigned_ttl_seconds
+        if settings.s3_public_endpoint_url.strip().lower() in ("proxy", ""):
+            token = self.mint_proxy_stream_token(
+                bucket=bucket,
+                key=key,
+                original_name=original_name,
+                inline=inline,
+                ttl_seconds=ttl,
+            )
+            return f"/api/files/stream?token={quote(token)}"
+
         disposition = (
             f'inline; filename="{original_name}"'
             if inline

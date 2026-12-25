@@ -316,6 +316,42 @@ async def list_accessible_files(
     }
 
 
+from fastapi.responses import StreamingResponse
+
+
+@router.get("/stream")
+async def stream_signed_private_file(
+    token: str = Query(..., min_length=10),
+) -> StreamingResponse:
+    claims = storage_service.verify_proxy_stream_token(token)
+    if claims is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Signed file link is invalid or expired.",
+        )
+    try:
+        s3_obj = storage_service.get_private_object_stream(
+            bucket=str(claims["b"]),
+            key=str(claims["k"]),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="Object not found.") from exc
+
+    original_name = str(claims.get("n", "download")).replace('"', "")
+    disposition = (
+        f'inline; filename="{original_name}"'
+        if claims.get("i")
+        else f'attachment; filename="{original_name}"'
+    )
+    media_type = s3_obj.get("ContentType") or "application/octet-stream"
+    body = s3_obj["Body"]
+    return StreamingResponse(
+        body.iter_chunks(chunk_size=65536),
+        media_type=media_type,
+        headers={"Content-Disposition": disposition},
+    )
+
+
 @router.get("/{file_id}")
 async def get_file_signed_urls(
     file_id: uuid.UUID,

@@ -68,7 +68,7 @@ def _set_auth_cookies(response: Response, raw_session_token: str, csrf_token: st
         max_age=max_age,
         httponly=True,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=settings.cookie_samesite,
         path="/",
     )
     response.set_cookie(
@@ -77,7 +77,7 @@ def _set_auth_cookies(response: Response, raw_session_token: str, csrf_token: st
         max_age=max_age,
         httponly=False,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=settings.cookie_samesite,
         path="/",
     )
 
@@ -1043,3 +1043,17 @@ async def logout_device(
     )
     await db.commit()
     return {"status": "device_revoked"}
+
+
+@router.get("/ws-ticket")
+async def issue_websocket_ticket(
+    ctx: AuthContext = Depends(get_current_auth),
+) -> dict[str, str]:
+    settings = get_settings()
+    ticket = generate_opaque_token(24)
+    redis = get_redis()
+    await redis.set(f"ws:ticket:{ticket}", ctx.session.token_hash, ex=60)
+    return {
+        "ws_url": settings.resolved_public_ws_url,
+        "ticket": ticket,
+    }

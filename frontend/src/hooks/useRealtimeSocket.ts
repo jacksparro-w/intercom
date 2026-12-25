@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { WS_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, WS_BASE_URL, apiFetch } from "@/lib/api";
 import { useWorkspaceStore } from "@/stores/useWorkspaceStore";
 
 export function useRealtimeSocket(enabled: boolean) {
@@ -25,13 +25,31 @@ export function useRealtimeSocket(enabled: boolean) {
     let unmounted = false;
     let attempt = 0;
 
-    const connect = () => {
+    const connect = async () => {
       if (unmounted) return;
-      const url = lastEventIdRef.current
-        ? `${WS_BASE_URL}?last_event_id=${encodeURIComponent(
-            lastEventIdRef.current
-          )}`
-        : WS_BASE_URL;
+      let baseWsUrl = WS_BASE_URL;
+      const params = new URLSearchParams();
+      if (lastEventIdRef.current) {
+        params.set("last_event_id", lastEventIdRef.current);
+      }
+
+      if (API_BASE_URL === "" && !process.env.NEXT_PUBLIC_WS_URL) {
+        try {
+          const ticketResp = await apiFetch<{ ws_url: string; ticket: string }>(
+            "/api/auth/ws-ticket"
+          );
+          baseWsUrl = ticketResp.ws_url;
+          params.set("ticket", ticketResp.ticket);
+        } catch {
+          const delay = Math.min(1000 * 2 ** attempt, 10_000);
+          attempt += 1;
+          reconnectTimerRef.current = setTimeout(() => void connect(), delay);
+          return;
+        }
+      }
+
+      const qs = params.toString();
+      const url = qs ? `${baseWsUrl}?${qs}` : baseWsUrl;
 
       const ws = new WebSocket(url);
       wsRef.current = ws;

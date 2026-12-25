@@ -186,6 +186,7 @@ async def authenticate_raw_session_token(
     db: AsyncSession,
     raw_token: Optional[str],
     allow_unboarded: bool = False,
+    prehashed: bool = False,
 ) -> AuthContext:
     if not raw_token:
         raise HTTPException(
@@ -193,7 +194,7 @@ async def authenticate_raw_session_token(
             detail="Authentication required.",
         )
 
-    token_digest = hash_token(raw_token)
+    token_digest = raw_token if prehashed else hash_token(raw_token)
     now = utc_now()
 
     stmt = (

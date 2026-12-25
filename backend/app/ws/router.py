@@ -27,18 +27,33 @@ async def _get_conversation_member_ids(conversation_id: uuid.UUID) -> list[uuid.
         return list(rows)
 
 
+from app.db.session import AsyncSessionLocal, get_redis
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
     token: Optional[str] = Query(default=None),
+    ticket: Optional[str] = Query(default=None),
     last_event_id: Optional[str] = Query(default=None),
 ) -> None:
     settings = get_settings()
     raw_token = websocket.cookies.get(settings.session_cookie_name) or token
+    prehashed_digest: Optional[str] = None
+    if not raw_token and ticket:
+        try:
+            prehashed_digest = await get_redis().getdel(f"ws:ticket:{ticket}")
+        except Exception:
+            prehashed_digest = None
 
     async with AsyncSessionLocal() as db:
         try:
-            ctx = await authenticate_raw_session_token(db, raw_token)
+            if prehashed_digest:
+                ctx = await authenticate_raw_session_token(
+                    db, prehashed_digest, prehashed=True
+                )
+            else:
+                ctx = await authenticate_raw_session_token(db, raw_token)
         except Exception:
             await websocket.close(code=4401, reason="Unauthorized")
             return

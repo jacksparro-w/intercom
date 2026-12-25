@@ -18,8 +18,8 @@ engine_kwargs: dict = {"pool_pre_ping": True}
 if settings.app_env == "test":
     engine_kwargs["poolclass"] = NullPool
 else:
-    engine_kwargs["pool_size"] = 20
-    engine_kwargs["max_overflow"] = 20
+    engine_kwargs["pool_size"] = settings.db_pool_size
+    engine_kwargs["max_overflow"] = settings.db_max_overflow
 
 engine: AsyncEngine = create_async_engine(
     settings.database_url,

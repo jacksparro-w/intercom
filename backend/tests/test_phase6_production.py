@@ -73,3 +73,50 @@ async def test_redis_rate_limiter_blocks_brute_force_login(
             break
 
     assert 429 in statuses
+
+
+@pytest.mark.asyncio
+async def test_render_cloud_url_normalization_ws_ticket_and_signed_file_proxy(
+    client: httpx.AsyncClient,
+) -> None:
+    from app.core.config import Settings
+    from app.services.storage import storage_service
+
+    # 1. Render postgres:// and postgresql:// connection strings normalize to asyncpg
+    s1 = Settings(DATABASE_URL="postgres://u:p@dpg-123:5432/sgz")
+    s2 = Settings(DATABASE_URL="postgresql://u:p@dpg-123:5432/sgz")
+    assert s1.database_url == "postgresql+asyncpg://u:p@dpg-123:5432/sgz"
+    assert s2.database_url == "postgresql+asyncpg://u:p@dpg-123:5432/sgz"
+
+    # 2. RENDER_EXTERNAL_URL maps to wss://<service>.onrender.com/ws
+    s3 = Settings(RENDER_EXTERNAL_URL="https://sagittariuz-api.onrender.com")
+    assert s3.resolved_public_ws_url == "wss://sagittariuz-api.onrender.com/ws"
+
+    # 3. Authenticated /api/auth/ws-ticket issues single-use ticket
+    await login_as(client, "rohan.kapoor@sagittariuz.com")
+    ticket_resp = await client.get("/api/auth/ws-ticket")
+    assert ticket_resp.status_code == 200
+    assert "ticket" in ticket_resp.json()
+    assert ticket_resp.json()["ws_url"].endswith("/ws")
+
+    # 4. Private S3 HMAC-signed proxy stream endpoint serves exact bytes and rejects tampering
+    pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+    bucket, key = storage_service.put_private_object(
+        data=pdf_bytes,
+        extension="pdf",
+        mime_type="application/pdf",
+    )
+    token = storage_service.mint_proxy_stream_token(
+        bucket=bucket,
+        key=key,
+        original_name="render-handbook.pdf",
+        inline=False,
+        ttl_seconds=300,
+    )
+    stream_resp = await client.get(f"/api/files/stream?token={token}")
+    assert stream_resp.status_code == 200
+    assert stream_resp.content == pdf_bytes
+    assert 'filename="render-handbook.pdf"' in stream_resp.headers["content-disposition"]
+
+    tampered = await client.get(f"/api/files/stream?token={token}tamper")
+    assert tampered.status_code == 403
